@@ -12,11 +12,14 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Download veloOs project ZIP from release attachment
+      - name: Download veloOs project ZIP
         run: |
           curl -fL --retry 3 \
             "https://github.com/user-attachments/files/36219256/veloOs-API34-project-1.zip" \
@@ -26,7 +29,7 @@ jobs:
       - name: Find Android project directory
         id: project
         run: |
-          PROJECT_DIR="$(find "$GITHUB_WORKSPACE/project" -name settings.gradle -printf '%h\n' | head -n 1)"
+          PROJECT_DIR="$(find "$GITHUB_WORKSPACE/project" -name settings.gradle -printf '%h\\n' | head -n 1)"
           if [ -z "$PROJECT_DIR" ]; then
             echo "Could not find settings.gradle in the downloaded ZIP"
             exit 1
@@ -40,14 +43,20 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Accept Android SDK licenses and install SDK 34
-        env:
-          ANDROID_HOME: ${{ env.ANDROID_HOME }}
+      - name: Install Android SDK packages
         run: |
-          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
-          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
-          yes | sdkmanager --licenses
-          sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/16.0/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
+          fi
+          if [ -z "$SDKMANAGER" ] || [ ! -x "$SDKMANAGER" ]; then
+            echo "sdkmanager not found under $ANDROID_HOME"
+            find "$ANDROID_HOME" -maxdepth 4 -type f -name sdkmanager -print || true
+            exit 1
+          fi
+          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+          yes | "$SDKMANAGER" --licenses
+          "$SDKMANAGER" "platform-tools" "platforms;android-34" "build-tools;34.0.0"
 
       - name: Set up Gradle 8.7
         uses: gradle/actions/setup-gradle@v4
